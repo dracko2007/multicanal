@@ -246,3 +246,23 @@ document.getElementById("btn-salvar-cfg").addEventListener("click", () => {
 
 carregar();
 setInterval(carregar, 15000);
+
+// ===== Abas da coluna esquerda =====
+const TITULOS_ABA = {
+  dashboard: "Dashboard",
+  produtos: "Produtos",
+  movimentos: "Entradas e saidas",
+  vendas: "Vendas e pedidos",
+  anuncios: "Anuncios e sincronizacao",
+  config: "Configuracao",
+};
+function mostrarAba(nome) {
+  if (!TITULOS_ABA[nome]) nome = "dashboard";
+  document.querySelectorAll(".pagina").forEach(p => p.classList.toggle("ativa", p.id === "aba-" + nome));
+  document.querySelectorAll(".sidebar nav button").forEach(b => b.classList.toggle("ativo", b.dataset.aba === nome));
+  document.getElementById("titulo-aba").textContent = TITULOS_ABA[nome];
+  if (location.hash !== "#" + nome) history.replaceState(null, "", "#" + nome);
+}
+document.querySelectorAll(".sidebar nav button").forEach(b =>
+  b.addEventListener("click", () => mostrarAba(b.dataset.aba)));
+mostrarAba((location.hash || "#dashboard").slice(1));

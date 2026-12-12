@@ -50,3 +50,33 @@ form h3 { margin-top: 0; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #41505e; }
 input, select { padding: 8px; border: 1px solid #c9d4dd; border-radius: 8px; font-size: 14px; background: #fff; color: #1c2733; width: 100%; }
 footer { padding: 0 24px 22px; color: #5b6b7a; font-size: 13px; }
+
+/* ===== Layout com coluna de abas na esquerda ===== */
+.layout { display: flex; min-height: 100vh; align-items: stretch; }
+.sidebar { width: 224px; flex: 0 0 224px; background: #10222e; color: #dbe7ef; display: flex; flex-direction: column; gap: 18px; padding: 20px 14px; position: sticky; top: 0; height: 100vh; }
+.sidebar .logo { font-size: 20px; font-weight: 800; line-height: 1.25; padding: 2px 8px; color: #fff; }
+.sidebar nav { display: flex; flex-direction: column; gap: 6px; }
+.sidebar nav button { background: transparent; color: #dbe7ef; text-align: left; padding: 11px 12px; border-radius: 9px; font-size: 15px; }
+.sidebar nav button:hover { background: #1b3446; }
+.sidebar nav button.ativo { background: #1565c0; color: #fff; font-weight: 700; }
+.lado-rodape { margin-top: auto; padding: 0 8px; }
+.lado-rodape .badge { background: #1b3446; color: #dbe7ef; }
+.lado-rodape .badge.ok { background: #14532d; color: #bbf7d0; }
+.lado-rodape .badge.erro { background: #5f1d1d; color: #fecaca; }
+.conteudo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.conteudo header { padding: 20px 24px 4px; }
+.pagina { display: none; padding: 12px 24px 8px; flex-direction: column; gap: 16px; }
+.pagina.ativa { display: flex; }
+.pagina .bloco { margin: 0; }
+.form-largo { max-width: 520px; }
+@media (max-width: 760px) {
+  .layout { flex-direction: column; }
+  .sidebar { width: 100%; flex: none; height: auto; position: static; padding: 12px; gap: 10px; }
+  .sidebar .logo { font-size: 17px; }
+  .sidebar .logo br { display: none; }
+  .sidebar nav { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+  .sidebar nav button { white-space: nowrap; }
+  .lado-rodape { margin-top: 0; }
+  .pagina { padding: 10px 12px 4px; }
+  .conteudo header { padding: 14px 12px 2px; }
+}
