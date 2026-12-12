@@ -27,8 +27,9 @@ estoque, venda manual/teste, vincular anuncio).
 # docs da API: http://localhost:8000/docs
 ```
 
-Na Vercel, o painel abre na raiz do site e a API roda em `/api`
-(`api/index.py` + `vercel.json`). Atencao: na Vercel o banco fica em
+Na Vercel, o painel abre na raiz do site e a API responde nas mesmas
+rotas da raiz (`/resumo`, `/produtos`, `/pedidos`...), servida pelo
+proprio `app/main.py`. Atencao: na Vercel o banco fica em
 arquivo temporario, entao la e so para abrir e testar o painel. O uso de
 verdade pede banco persistente (PostgreSQL hospedado) ou o sistema
 rodando no seu servidor, com o painel apontando para ele (campo

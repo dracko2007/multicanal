@@ -1,11 +1,11 @@
 "use strict";
 
 // Endereco da API: configurado na tela (localStorage) ou, padrao,
-// '/api' quando o painel esta na Vercel e '' quando esta no servidor local.
+// o mesmo endereco do painel (a API responde na raiz, local e na Vercel).
 function apiBase() {
   const salvo = localStorage.getItem("estoque_api_base");
   if (salvo !== null) return salvo.replace(/\/$/, "");
-  return location.hostname.includes("vercel") ? "/api" : "";
+  return "";
 }
 
 async function api(caminho, opcoes) {
