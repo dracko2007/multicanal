@@ -10,7 +10,7 @@ de núcleo que está por trás de POST /pedidos.
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -252,6 +252,57 @@ def resumo():
 
 class TaxaIn(BaseModel):
     taxa_percentual: float = Field(ge=0, le=100)
+
+
+class WebhookIn(BaseModel):
+    pedido_externo_id: str
+    anuncio_externo_id: str | None = None
+    produto_id: int | None = None
+    quantidade: int = Field(gt=0)
+    status_pagamento: str = "pago"
+    preco_unitario_centavos: int | None = None
+    endereco: str | None = None
+
+
+@app.post("/webhooks/{plataforma}")
+def receber_webhook(plataforma: str, body: WebhookIn,
+                    x_webhook_segredo: str | None = Header(default=None)):
+    """A plataforma avisa a venda na hora: o pedido entra sozinho,
+    baixa o estoque e agenda a sincronizacao das outras.
+    Se WEBHOOK_SEGREDO estiver definido no ambiente, o aviso tem que
+    trazer o mesmo valor no cabecalho X-Webhook-Segredo."""
+    import os
+
+    segredo = os.environ.get("WEBHOOK_SEGREDO")
+    if segredo and x_webhook_segredo != segredo:
+        raise HTTPException(401, "segredo do webhook invalido")
+    conn = _conn()
+    try:
+        from .automacao import processar_webhook
+
+        return processar_webhook(conn, plataforma, body.model_dump())
+    except est.EstoqueInsuficiente as e:
+        raise HTTPException(409, str(e)) from e
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.get("/automacao/status")
+def automacao_status():
+    """Quais plataformas ja tem credencial ligada para o robo/webhook."""
+    from .automacao import status_automacao
+
+    return status_automacao()
+
+
+@app.post("/automacao/ciclo")
+def automacao_ciclo():
+    """Roda um ciclo de automacao agora (o robo faz isso sem parar)."""
+    from .automacao import adaptador_real, ciclo_automacao, PLATAFORMAS
+
+    conn = _conn()
+    adaptadores = {p: adaptador_real(p) for p in PLATAFORMAS}
+    return ciclo_automacao(conn, adaptadores)
 
 
 @app.get("/financeiro")

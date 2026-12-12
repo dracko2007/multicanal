@@ -52,7 +52,7 @@ python3 -m venv .venv
 # Demo do exemplo dos 1.000 lápis (sem conta real nenhuma)
 .venv/bin/python scripts/demo_lapis.py
 
-# Testes (14 provas, incluindo a corrida de duas vendas simultâneas e o lucro)
+# Testes (18 provas, incluindo a corrida de duas vendas simultâneas, o lucro e a automacao)
 .venv/bin/python -m pytest tests/ -q
 ```
 
@@ -73,8 +73,27 @@ scripts/demo_lapis.py       o exemplo dos lápis, ponta a ponta
 tests/test_fluxo_lapis.py   as provas do núcleo
 ```
 
+## Automacao dos pedidos
+
+A venda confirmada vira pedido sozinha, por dois caminhos que se completam:
+
+- **Webhook**: a plataforma avisa na hora em `POST /webhooks/{plataforma}`
+  (se `WEBHOOK_SEGREDO` estiver no ambiente, o aviso precisa do cabecalho
+  `X-Webhook-Segredo` igual).
+- **Robo de polling**: `scripts/robo_pedidos.py` pergunta a cada
+  `POLLING_SEGUNDOS` (padrao 45) se tem pedido novo nas plataformas
+  ligadas, importa, baixa o estoque e sincroniza as outras. Plataforma
+  sem credencial e pulada com aviso.
+
+Regras que a automacao respeita: pedido repetido nunca baixa duas vezes;
+pedido que entra `aguardando` so reserva quando o pagamento confirma;
+cancelamento detectado estorna a reserva; o pedido nasce na fila de
+envio do painel. O painel mostra, na aba Vendas e pedidos, quais
+plataformas ja estao ligadas (`GET /automacao/status`).
+
 ## Próximo passo
 
 Ligar a **primeira plataforma real** (a que tiver a conta de vendedor e a
 credencial de API prontas primeiro). Cada adaptador real substitui o
-simulado sem tocar no núcleo.
+simulado sem tocar no núcleo, e a automacao acima passa a valer para ela
+sem mudar mais nada.

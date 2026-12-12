@@ -60,6 +60,21 @@ def importar_pedidos(conn, plataforma: str, adaptador, mapa_anuncio_produto: dic
 
     cont = {"registrados": 0, "repetidos": 0, "oversell_bloqueado": 0, "erros": 0}
     for bruto in adaptador.buscar_pedidos_novos():
+        # Mudanca de status de um pedido ja conhecido: cancelamento estorna.
+        if bruto.get("status_pagamento") == "cancelado":
+            from .estoque import cancelar_pedido
+
+            row = conn.execute(
+                "SELECT id FROM pedidos WHERE plataforma = ? AND pedido_externo_id = ?",
+                (plataforma, bruto["pedido_externo_id"]),
+            ).fetchone()
+            if row is not None:
+                try:
+                    cancelar_pedido(conn, row["id"])
+                    cont["registrados"] += 1
+                except Exception:  # noqa: BLE001
+                    cont["erros"] += 1
+            continue
         produto_id = mapa_anuncio_produto.get(bruto["anuncio_externo_id"])
         if produto_id is None:
             cont["erros"] += 1

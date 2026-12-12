@@ -160,6 +160,34 @@ def _minimo_pausa(conn, produto_id: int) -> int:
     return row["estoque_minimo_pausa"] if row else 0
 
 
+def _reservar_item(conn, plataforma: str, pedido_externo_id: str, produto_id: int, qtd: int):
+    """Reserva atomica de um item: confere o disponivel, baixa e agenda a
+    sincronizacao do saldo novo para as outras plataformas.
+    Pre-condicao: estar dentro de uma transacao BEGIN IMMEDIATE."""
+    row = conn.execute("SELECT * FROM produtos WHERE id = ?", (produto_id,)).fetchone()
+    if row is None:
+        raise LookupError(f"produto {produto_id} não existe")
+    disponivel = row["estoque_fisico"] - row["estoque_reservado"]
+    if qtd > disponivel:
+        raise EstoqueInsuficiente(row["sku"], disponivel, qtd)
+    conn.execute(
+        "UPDATE produtos SET estoque_reservado = estoque_reservado + ? WHERE id = ?",
+        (qtd, produto_id),
+    )
+    novo = saldo(conn, produto_id)
+    conn.execute(
+        "INSERT INTO movimentos_estoque (produto_id, tipo, quantidade, saldo_disponivel_apos, origem)"
+        " VALUES (?, 'reserva', ?, ?, ?)",
+        (produto_id, qtd, novo["disponivel"], f"{plataforma}:{pedido_externo_id}"),
+    )
+    an = conn.execute(
+        "SELECT id FROM anuncios WHERE produto_id = ? AND plataforma = ?",
+        (produto_id, plataforma),
+    ).fetchone()
+    _agendar_sincronizacao(conn, produto_id, novo,
+                           ignorar_anuncio_id=an["id"] if an else None)
+
+
 def registrar_pedido(conn, plataforma: str, pedido_externo_id: str,
                      itens: list[dict], status_pagamento: str = "pago",
                      endereco_entrega: str | None = None) -> dict:
@@ -178,6 +206,25 @@ def registrar_pedido(conn, plataforma: str, pedido_externo_id: str,
             (plataforma, pedido_externo_id),
         ).fetchone()
         if existente:
+            # Transicao que a automacao precisa: o pedido entrou como
+            # 'aguardando' e a plataforma confirmou o pagamento depois.
+            # Nesse caso ele NAO e uma duplicata: e a confirmacao, e a
+            # reserva acontece agora.
+            if existente["status_pagamento"] == "aguardando" and status_pagamento == "pago":
+                itens_guardados = conn.execute(
+                    "SELECT * FROM pedido_itens WHERE pedido_id = ?", (existente["id"],)
+                ).fetchall()
+                for item in itens_guardados:
+                    _reservar_item(conn, plataforma, pedido_externo_id,
+                                   item["produto_id"], item["quantidade"])
+                conn.execute(
+                    "UPDATE pedidos SET status_pagamento = 'pago' WHERE id = ?",
+                    (existente["id"],),
+                )
+                conn.execute("COMMIT")
+                row = conn.execute(
+                    "SELECT * FROM pedidos WHERE id = ?", (existente["id"],)).fetchone()
+                return {**dict(row), "repetido": False, "confirmado_agora": True}
             conn.execute("COMMIT")
             return {**dict(existente), "repetido": True}
 
@@ -214,25 +261,7 @@ def registrar_pedido(conn, plataforma: str, pedido_externo_id: str,
                 (pedido_id, produto_id, qtd, preco, custo, taxa),
             )
             if status_pagamento == "pago":
-                disponivel = row["estoque_fisico"] - row["estoque_reservado"]
-                if qtd > disponivel:
-                    raise EstoqueInsuficiente(row["sku"], disponivel, qtd)
-                conn.execute(
-                    "UPDATE produtos SET estoque_reservado = estoque_reservado + ? WHERE id = ?",
-                    (qtd, produto_id),
-                )
-                novo = saldo(conn, produto_id)
-                conn.execute(
-                    "INSERT INTO movimentos_estoque (produto_id, tipo, quantidade, saldo_disponivel_apos, origem)"
-                    " VALUES (?, 'reserva', ?, ?, ?)",
-                    (produto_id, qtd, novo["disponivel"], f"{plataforma}:{pedido_externo_id}"),
-                )
-                an = conn.execute(
-                    "SELECT id FROM anuncios WHERE produto_id = ? AND plataforma = ?",
-                    (produto_id, plataforma),
-                ).fetchone()
-                anuncio_origem_id = an["id"] if an else None
-                _agendar_sincronizacao(conn, produto_id, novo, ignorar_anuncio_id=anuncio_origem_id)
+                _reservar_item(conn, plataforma, pedido_externo_id, produto_id, qtd)
 
         conn.execute("COMMIT")
         row = conn.execute("SELECT * FROM pedidos WHERE id = ?", (pedido_id,)).fetchone()

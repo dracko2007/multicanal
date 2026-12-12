@@ -244,8 +244,24 @@ document.getElementById("btn-salvar-cfg").addEventListener("click", () => {
   carregar();
 });
 
+async function carregarAutomacao() {
+  try {
+    const lista = await api("/automacao/status");
+    document.getElementById("automacao-status").innerHTML = lista.map(x => `
+      <div class="chip"><b>${x.plataforma}</b>: ${x.ligada
+        ? '<span class="verde"><b>ligada, importa sozinha</b></span>'
+        : "sem credencial (manual por enquanto)"}</div>`).join("");
+  } catch (e) { /* servidor antigo sem automacao: a aba segue sem o bloco */ }
+}
+document.getElementById("btn-ciclo").addEventListener("click", async () => {
+  try { const r = await api("/automacao/ciclo", { method: "POST" }); alerta("Ciclo rodado: " + JSON.stringify(r), "ok"); carregar(); }
+  catch (e) { alerta(e.message, "erro"); }
+});
+
 carregar();
+carregarAutomacao();
 setInterval(carregar, 15000);
+setInterval(carregarAutomacao, 60000);
 
 // ===== Abas da coluna esquerda =====
 const TITULOS_ABA = {

@@ -157,6 +157,13 @@
       </div>
 
       <div class="bloco">
+        <h2>Automacao dos pedidos</h2>
+        <p class="dica">Com a credencial de uma plataforma ligada, a venda confirmada entra sozinha: o robo pergunta a cada 45 segundos se tem pedido novo (e a plataforma tambem pode avisar na hora por webhook), o estoque baixa na mesma hora e o saldo novo vai para as outras plataformas. Pedido que entra como aguardando so reserva quando o pagamento confirma. Cancelamento detectado estorna a reserva.</p>
+        <div id="automacao-status" class="anuncios"></div>
+        <p><button id="btn-ciclo" type="button" class="secundario">Rodar um ciclo de automacao agora</button></p>
+      </div>
+
+      <div class="bloco">
         <h2>Pedidos</h2>
         <table>
           <thead><tr>
