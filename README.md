@@ -1,0 +1,72 @@
+# Estoque Multicanal
+
+Sistema em Python que centraliza o estoque de produtos vendidos ao mesmo
+tempo em várias plataformas (Mercari, Yahoo! Shopping, Rakuten, Qoo10,
+Amazon, eBay) para **não vender mais do que existe**.
+
+O desenho completo está em [PROJETO.md](PROJETO.md).
+
+## Estado atual
+
+**MVP do núcleo pronto e provado** (2026-12-12): estoque central com baixa
+atômica, margem de segurança, idempotência de pedidos, estorno, pausa por
+estoque baixo, fila de sincronização e adaptadores simulados.
+As plataformas reais entram uma por vez, quando as credenciais de cada
+loja forem ligadas (ver `app/adaptadores/reais.py` e `.env.example`).
+
+## Painel de controle (a pagina)
+
+O painel e a pagina onde se ve tudo: saldos, **o que entra e o que sai**
+(historico de movimentos), pedidos, anuncios por plataforma, falhas de
+sincronizacao, e os formularios de acao rapida (novo produto, entrada de
+estoque, venda manual/teste, vincular anuncio).
+
+```bash
+.venv/bin/uvicorn app.main:app --port 8000
+# painel: http://localhost:8000/painel/
+# docs da API: http://localhost:8000/docs
+```
+
+Na Vercel, o painel abre na raiz do site e a API roda em `/api`
+(`api/index.py` + `vercel.json`). Atencao: na Vercel o banco fica em
+arquivo temporario, entao la e so para abrir e testar o painel. O uso de
+verdade pede banco persistente (PostgreSQL hospedado) ou o sistema
+rodando no seu servidor, com o painel apontando para ele (campo
+Configuracao no fim da pagina do painel).
+
+## Como rodar
+
+```bash
+cd estoque-multicanal
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# Demo do exemplo dos 1.000 lápis (sem conta real nenhuma)
+.venv/bin/python scripts/demo_lapis.py
+
+# Testes (11 provas, incluindo a corrida de duas vendas simultâneas)
+.venv/bin/python -m pytest tests/ -q
+```
+
+## Estrutura
+
+```
+PROJETO.md                  desenho do projeto
+app/
+  db.py                     banco (SQLite no MVP) e esquema
+  estoque.py                NÚCLEO: saldo, baixa atômica, reserva, estorno, envio
+  sincronizacao.py          fila que empurra o estoque novo p/ as plataformas
+  main.py                   API FastAPI (produtos, anúncios, pedidos, sincronizar)
+  adaptadores/
+    base.py                 interface única que toda plataforma implementa
+    simulado.py             plataforma de mentira p/ demo e testes
+    reais.py                esqueletos honestos das APIs reais + o que falta ligar
+scripts/demo_lapis.py       o exemplo dos lápis, ponta a ponta
+tests/test_fluxo_lapis.py   as provas do núcleo
+```
+
+## Próximo passo
+
+Ligar a **primeira plataforma real** (a que tiver a conta de vendedor e a
+credencial de API prontas primeiro). Cada adaptador real substitui o
+simulado sem tocar no núcleo.

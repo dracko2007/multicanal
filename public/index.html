@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estoque Multicanal: Painel de Controle</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Estoque Multicanal</h1>
+    <p class="sub">Painel de controle: o que entra, o que sai e o que esta publicado em cada plataforma</p>
+  </div>
+  <div class="acoes-topo">
+    <span id="status-conexao" class="badge neutro">conectando...</span>
+    <button id="btn-atualizar" type="button">Atualizar</button>
+    <button id="btn-sincronizar" type="button">Sincronizar agora</button>
+  </div>
+</header>
+
+<div id="alerta" class="alerta" hidden></div>
+
+<section class="cards" id="cards-resumo">
+  <div class="card"><span class="rotulo">Produtos</span><strong id="r-produtos">-</strong></div>
+  <div class="card"><span class="rotulo">Estoque fisico</span><strong id="r-fisico">-</strong></div>
+  <div class="card"><span class="rotulo">Reservado (vendido, nao enviado)</span><strong id="r-reservado">-</strong></div>
+  <div class="card destaque"><span class="rotulo">Disponivel real</span><strong id="r-disponivel">-</strong></div>
+  <div class="card"><span class="rotulo">Publicavel (com seguranca)</span><strong id="r-publicavel">-</strong></div>
+  <div class="card"><span class="rotulo">Pedidos aguardando envio</span><strong id="r-pendentes">-</strong></div>
+  <div class="card"><span class="rotulo">Entrou (total)</span><strong id="r-entrou" class="verde">-</strong></div>
+  <div class="card"><span class="rotulo">Vendido (total)</span><strong id="r-vendido" class="laranja">-</strong></div>
+  <div class="card"><span class="rotulo">Enviado (total)</span><strong id="r-enviado" class="azul">-</strong></div>
+  <div class="card"><span class="rotulo">Sincronizacoes com falha</span><strong id="r-falhas">-</strong></div>
+</section>
+
+<main>
+  <section class="bloco">
+    <h2>Produtos e saldo</h2>
+    <table>
+      <thead><tr>
+        <th>SKU</th><th>Produto</th><th>Fisico</th><th>Reservado</th>
+        <th>Disponivel</th><th>Seguranca</th><th>Publicavel</th>
+      </tr></thead>
+      <tbody id="tb-produtos"><tr><td colspan="7">carregando...</td></tr></tbody>
+    </table>
+
+    <h3>Anuncios por plataforma (ultimo estoque enviado)</h3>
+    <div id="anuncios" class="anuncios"></div>
+  </section>
+
+  <section class="bloco">
+    <h2>O que entra e o que sai</h2>
+    <p class="dica">Cada linha e um movimento real do estoque: entrada de mercadoria, venda (reserva), envio e estorno de cancelamento.</p>
+    <table>
+      <thead><tr>
+        <th>Data</th><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Saldo disponivel depois</th><th>Origem</th>
+      </tr></thead>
+      <tbody id="tb-movimentos"><tr><td colspan="6">carregando...</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="bloco">
+    <h2>Pedidos</h2>
+    <table>
+      <thead><tr>
+        <th>Data</th><th>Plataforma</th><th>Pedido</th><th>Pagamento</th><th>Envio</th><th>Rastreio</th><th>Acoes</th>
+      </tr></thead>
+      <tbody id="tb-pedidos"><tr><td colspan="7">nenhum pedido ainda</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="bloco">
+    <h2>Sincronizacao com as plataformas</h2>
+    <table>
+      <thead><tr>
+        <th>Data</th><th>Plataforma</th><th>Anuncio</th><th>Tipo</th><th>Quantidade</th><th>Status</th><th>Erro</th>
+      </tr></thead>
+      <tbody id="tb-sync"><tr><td colspan="7">nada por aqui</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="bloco formularios">
+    <h2>Acoes rapidas</h2>
+    <div class="grade-forms">
+      <form id="form-produto">
+        <h3>Novo produto</h3>
+        <label>SKU <input name="sku" required placeholder="LAPIS-001"></label>
+        <label>Nome <input name="nome" required placeholder="Lapis (unidade)"></label>
+        <label>Estoque inicial <input name="estoque_fisico" type="number" min="0" value="0" required></label>
+        <label>Estoque de seguranca <input name="estoque_seguranca" type="number" min="0" value="0"></label>
+        <label>Pausar anuncios quando publicavel for menor ou igual a <input name="estoque_minimo_pausa" type="number" min="0" value="0"></label>
+        <button type="submit">Cadastrar produto</button>
+      </form>
+
+      <form id="form-entrada">
+        <h3>Entrada de estoque (chegou mercadoria)</h3>
+        <label>Produto <select name="produto_id" id="sel-entrada-produto" required></select></label>
+        <label>Quantidade que entrou <input name="quantidade" type="number" min="1" required></label>
+        <label>Origem <input name="origem" value="entrada manual"></label>
+        <button type="submit">Registrar entrada</button>
+      </form>
+
+      <form id="form-venda">
+        <h3>Registrar venda (manual / teste)</h3>
+        <label>Plataforma
+          <select name="plataforma">
+            <option>mercari</option><option>yahoo</option><option>rakuten</option>
+            <option>qoo10</option><option>amazon</option><option>ebay</option>
+          </select>
+        </label>
+        <label>Produto <select name="produto_id" id="sel-venda-produto" required></select></label>
+        <label>Quantidade vendida <input name="quantidade" type="number" min="1" required></label>
+        <button type="submit">Registrar venda</button>
+        <p class="dica">Quando as APIs reais forem ligadas, a venda entra sozinha por aqui. Esta tela serve para lancar na mao e para testar.</p>
+      </form>
+
+      <form id="form-anuncio">
+        <h3>Vincular anuncio de plataforma</h3>
+        <label>Produto <select name="produto_id" id="sel-anuncio-produto" required></select></label>
+        <label>Plataforma
+          <select name="plataforma">
+            <option>mercari</option><option>yahoo</option><option>rakuten</option>
+            <option>qoo10</option><option>amazon</option><option>ebay</option>
+          </select>
+        </label>
+        <label>ID do anuncio na plataforma <input name="anuncio_externo_id" required placeholder="AN-RAKUTEN-1"></label>
+        <label>Preco (centavos, opcional) <input name="preco_centavos" type="number" min="0"></label>
+        <button type="submit">Vincular anuncio</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="bloco">
+    <h2>Configuracao</h2>
+    <label>Endereco do servidor (API)
+      <input id="cfg-api" placeholder="vazio = mesmo endereco do painel. Ex.: https://meu-servidor:8000">
+    </label>
+    <button id="btn-salvar-cfg" type="button">Salvar endereco</button>
+    <p class="dica">Se o painel estiver na Vercel e o sistema rodando em outro lugar (seu PC, NAS ou servidor), coloque aqui o endereco do sistema. Sem isso, o painel da Vercel usa o servidor de teste da propria Vercel, onde o banco e temporario.</p>
+  </section>
+</main>
+
+<footer>Estoque Multicanal: o estoque mora aqui. As plataformas so mostram uma copia.</footer>
+<script src="app.js"></script>
+</body>
+</html>
