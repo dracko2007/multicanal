@@ -67,7 +67,8 @@ def importar_pedidos(conn, plataforma: str, adaptador, mapa_anuncio_produto: dic
         try:
             r = registrar_pedido(
                 conn, plataforma, bruto["pedido_externo_id"],
-                itens=[{"produto_id": produto_id, "quantidade": bruto["quantidade"]}],
+                itens=[{"produto_id": produto_id, "quantidade": bruto["quantidade"],
+                        "preco_unitario_centavos": bruto.get("preco_unitario_centavos")}],
                 status_pagamento=bruto.get("status_pagamento", "pago"),
                 endereco_entrega=bruto.get("endereco"),
             )

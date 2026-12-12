@@ -36,9 +36,11 @@ def _semear_demo_se_preciso():
         if conn.execute("SELECT COUNT(*) c FROM produtos").fetchone()["c"] > 0:
             return
         p = est.criar_produto(conn, "LAPIS-001", "Lápis (exemplo)", 1000,
-                              estoque_seguranca=20, estoque_minimo_pausa=10)
+                              estoque_seguranca=20, estoque_minimo_pausa=10,
+                              custo_centavos=3000)
         for plat in ("mercari", "yahoo", "rakuten", "qoo10", "amazon", "ebay"):
-            est.vincular_anuncio(conn, p["produto_id"], plat, f"AN-{plat.upper()}-1")
+            est.vincular_anuncio(conn, p["produto_id"], plat, f"AN-{plat.upper()}-1",
+                                 preco_centavos=10000)
     finally:
         conn.close()
 
@@ -62,6 +64,7 @@ class ProdutoIn(BaseModel):
     estoque_fisico: int = Field(ge=0)
     estoque_seguranca: int = Field(default=0, ge=0)
     estoque_minimo_pausa: int = Field(default=0, ge=0)
+    custo_centavos: int = Field(default=0, ge=0)
 
 
 class AnuncioIn(BaseModel):
@@ -73,6 +76,7 @@ class AnuncioIn(BaseModel):
 class ItemIn(BaseModel):
     produto_id: int
     quantidade: int = Field(gt=0)
+    preco_unitario_centavos: int | None = Field(default=None, ge=0)
 
 
 class PedidoIn(BaseModel):
@@ -244,6 +248,32 @@ def resumo():
         "total_enviado": por_tipo.get("envio", 0),
         "total_estornos": por_tipo.get("estorno", 0),
     }
+
+
+class TaxaIn(BaseModel):
+    taxa_percentual: float = Field(ge=0, le=100)
+
+
+@app.get("/financeiro")
+def financeiro():
+    """Dashboard de custo e lucro: total, por plataforma e por produto."""
+    conn = _conn()
+    return est.relatorio_financeiro(conn)
+
+
+@app.get("/taxas")
+def listar_taxas():
+    conn = _conn()
+    return est.listar_taxas(conn)
+
+
+@app.put("/taxas/{plataforma}")
+def definir_taxa(plataforma: str, body: TaxaIn):
+    conn = _conn()
+    try:
+        return est.definir_taxa(conn, plataforma, body.taxa_percentual)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
 
 
 @app.get("/")

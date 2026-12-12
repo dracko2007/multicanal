@@ -36,13 +36,45 @@
 
 <main>
   <section class="bloco">
+    <h2>Custo e lucro (dashboard)</h2>
+    <p class="dica">Conta so venda paga e nao cancelada. Lucro = receita - custo dos produtos - taxa da plataforma. A taxa de cada plataforma e configuravel logo abaixo: os valores iniciais sao um ponto de partida, ajuste para a taxa real da sua conta e categoria.</p>
+    <div class="cards sem-margem">
+      <div class="card"><span class="rotulo">Receita</span><strong id="f-receita">-</strong></div>
+      <div class="card"><span class="rotulo">Custo dos produtos</span><strong id="f-custo">-</strong></div>
+      <div class="card"><span class="rotulo">Taxas das plataformas</span><strong id="f-taxas">-</strong></div>
+      <div class="card destaque"><span class="rotulo">Lucro</span><strong id="f-lucro">-</strong></div>
+      <div class="card"><span class="rotulo">Margem</span><strong id="f-margem">-</strong></div>
+      <div class="card"><span class="rotulo">Unidades vendidas</span><strong id="f-unidades">-</strong></div>
+    </div>
+
+    <h3>Por plataforma</h3>
+    <table>
+      <thead><tr>
+        <th>Plataforma</th><th>Unidades</th><th>Receita</th><th>Custo</th><th>Taxas</th><th>Lucro</th><th>Margem</th>
+      </tr></thead>
+      <tbody id="tb-fin-plataforma"><tr><td colspan="7">nenhuma venda ainda</td></tr></tbody>
+    </table>
+
+    <h3>Por produto</h3>
+    <table>
+      <thead><tr>
+        <th>SKU</th><th>Produto</th><th>Unidades</th><th>Receita</th><th>Custo</th><th>Taxas</th><th>Lucro</th><th>Margem</th>
+      </tr></thead>
+      <tbody id="tb-fin-produto"><tr><td colspan="8">nenhuma venda ainda</td></tr></tbody>
+    </table>
+
+    <h3>Taxa de cada plataforma (%)</h3>
+    <div id="taxas" class="anuncios"></div>
+  </section>
+
+  <section class="bloco">
     <h2>Produtos e saldo</h2>
     <table>
       <thead><tr>
-        <th>SKU</th><th>Produto</th><th>Fisico</th><th>Reservado</th>
+        <th>SKU</th><th>Produto</th><th>Custo un.</th><th>Fisico</th><th>Reservado</th>
         <th>Disponivel</th><th>Seguranca</th><th>Publicavel</th>
       </tr></thead>
-      <tbody id="tb-produtos"><tr><td colspan="7">carregando...</td></tr></tbody>
+      <tbody id="tb-produtos"><tr><td colspan="8">carregando...</td></tr></tbody>
     </table>
 
     <h3>Anuncios por plataforma (ultimo estoque enviado)</h3>
@@ -88,6 +120,7 @@
         <label>SKU <input name="sku" required placeholder="LAPIS-001"></label>
         <label>Nome <input name="nome" required placeholder="Lapis (unidade)"></label>
         <label>Estoque inicial <input name="estoque_fisico" type="number" min="0" value="0" required></label>
+        <label>Custo unitario, quanto voce pagou (¥) <input name="custo_yen" type="number" min="0" step="1" value="0"></label>
         <label>Estoque de seguranca <input name="estoque_seguranca" type="number" min="0" value="0"></label>
         <label>Pausar anuncios quando publicavel for menor ou igual a <input name="estoque_minimo_pausa" type="number" min="0" value="0"></label>
         <button type="submit">Cadastrar produto</button>
@@ -111,6 +144,7 @@
         </label>
         <label>Produto <select name="produto_id" id="sel-venda-produto" required></select></label>
         <label>Quantidade vendida <input name="quantidade" type="number" min="1" required></label>
+        <label>Preco de venda unitario (¥) <input name="preco_yen" id="venda-preco" type="number" min="0" step="1" placeholder="preenche do anuncio, pode mudar"></label>
         <button type="submit">Registrar venda</button>
         <p class="dica">Quando as APIs reais forem ligadas, a venda entra sozinha por aqui. Esta tela serve para lancar na mao e para testar.</p>
       </form>
@@ -125,7 +159,7 @@
           </select>
         </label>
         <label>ID do anuncio na plataforma <input name="anuncio_externo_id" required placeholder="AN-RAKUTEN-1"></label>
-        <label>Preco (centavos, opcional) <input name="preco_centavos" type="number" min="0"></label>
+        <label>Preco de venda neste anuncio (¥, opcional) <input name="preco_yen" type="number" min="0" step="1"></label>
         <button type="submit">Vincular anuncio</button>
       </form>
     </div>

@@ -21,6 +21,13 @@ O painel e a pagina onde se ve tudo: saldos, **o que entra e o que sai**
 sincronizacao, e os formularios de acao rapida (novo produto, entrada de
 estoque, venda manual/teste, vincular anuncio).
 
+Tem tambem o **dashboard de custo e lucro**: cada produto tem custo
+unitario, cada anuncio tem seu preco por plataforma, e cada venda grava a
+foto financeira (preco, custo e taxa da plataforma naquele momento).
+Lucro = receita - custo - taxa. O painel mostra o total e a quebra por
+plataforma e por produto, com a taxa de cada plataforma editavel na
+propria pagina (os valores iniciais sao um ponto de partida).
+
 ```bash
 .venv/bin/uvicorn app.main:app --port 8000
 # painel: http://localhost:8000/painel/
@@ -45,7 +52,7 @@ python3 -m venv .venv
 # Demo do exemplo dos 1.000 lápis (sem conta real nenhuma)
 .venv/bin/python scripts/demo_lapis.py
 
-# Testes (11 provas, incluindo a corrida de duas vendas simultâneas)
+# Testes (14 provas, incluindo a corrida de duas vendas simultâneas e o lucro)
 .venv/bin/python -m pytest tests/ -q
 ```
 

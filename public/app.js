@@ -34,15 +34,23 @@ function fmtData(s) {
   return s.replace("T", " ").slice(0, 16);
 }
 
+function yen(centavos) {
+  return "¥" + Math.round((centavos || 0) / 100).toLocaleString("ja-JP");
+}
+
+let ANUNCIOS = [];
+
 const ROTULO_MOV = { entrada: "ENTRADA", reserva: "VENDA", envio: "ENVIO", estorno: "ESTORNO", ajuste: "AJUSTE" };
 
 async function carregar() {
   const status = document.getElementById("status-conexao");
   try {
-    const [resumo, produtos, anuncios, movimentos, pedidos, syncs] = await Promise.all([
+    const [resumo, produtos, anuncios, movimentos, pedidos, syncs, fin] = await Promise.all([
       api("/resumo"), api("/produtos"), api("/anuncios"),
       api("/movimentos?limite=100"), api("/pedidos"), api("/sincronizacoes"),
+      api("/financeiro"),
     ]);
+    ANUNCIOS = anuncios;
     status.textContent = "conectado";
     status.className = "badge ok";
 
@@ -59,15 +67,43 @@ async function carregar() {
     falhas.textContent = resumo.sync_falhas;
     falhas.className = resumo.sync_falhas > 0 ? "laranja" : "";
 
+    const t = fin.total;
+    document.getElementById("f-receita").textContent = yen(t.receita_centavos);
+    document.getElementById("f-custo").textContent = yen(t.custo_centavos);
+    document.getElementById("f-taxas").textContent = yen(t.taxas_centavos);
+    const lucroEl = document.getElementById("f-lucro");
+    lucroEl.textContent = yen(t.lucro_centavos);
+    lucroEl.className = t.lucro_centavos < 0 ? "laranja" : "verde";
+    document.getElementById("f-margem").textContent = (t.margem_percentual || 0) + "%";
+    document.getElementById("f-unidades").textContent = t.unidades || 0;
+
+    document.getElementById("tb-fin-plataforma").innerHTML = fin.por_plataforma.length ? fin.por_plataforma.map(x => `
+      <tr><td><b>${x.plataforma}</b></td><td>${x.unidades}</td><td>${yen(x.receita_centavos)}</td>
+      <td>${yen(x.custo_centavos)}</td><td>${yen(x.taxas_centavos)}</td>
+      <td><b>${yen(x.lucro_centavos)}</b></td><td>${x.margem_percentual}%</td></tr>`).join("")
+      : '<tr><td colspan="7">nenhuma venda ainda</td></tr>';
+
+    document.getElementById("tb-fin-produto").innerHTML = fin.por_produto.length ? fin.por_produto.map(x => `
+      <tr><td>${x.sku}</td><td>${x.nome}</td><td>${x.unidades}</td><td>${yen(x.receita_centavos)}</td>
+      <td>${yen(x.custo_centavos)}</td><td>${yen(x.taxas_centavos)}</td>
+      <td><b>${yen(x.lucro_centavos)}</b></td><td>${x.margem_percentual}%</td></tr>`).join("")
+      : '<tr><td colspan="8">nenhuma venda ainda</td></tr>';
+
+    document.getElementById("taxas").innerHTML = fin.taxas.map(x => `
+      <div class="chip taxa-chip"><b>${x.plataforma}</b>
+        <input type="number" min="0" max="100" step="0.1" value="${x.taxa_percentual}" id="taxa-${x.plataforma}"> %
+        <button type="button" class="secundario" data-taxa="${x.plataforma}">Salvar</button>
+      </div>`).join("");
+
     document.getElementById("tb-produtos").innerHTML = produtos.length ? produtos.map(p => `
-      <tr><td>${p.sku}</td><td>${p.nome}</td><td>${p.estoque_fisico}</td>
+      <tr><td>${p.sku}</td><td>${p.nome}</td><td>${yen(p.custo_centavos)}</td><td>${p.estoque_fisico}</td>
       <td>${p.estoque_reservado}</td><td><b>${p.disponivel}</b></td>
       <td>${p.estoque_seguranca}</td><td>${p.publicavel}</td></tr>`).join("")
-      : '<tr><td colspan="7">nenhum produto cadastrado</td></tr>';
+      : '<tr><td colspan="8">nenhum produto cadastrado</td></tr>';
 
     document.getElementById("anuncios").innerHTML = anuncios.length ? anuncios.map(a => `
       <div class="chip"><b>${a.plataforma}</b> · ${a.sku} · anuncio ${a.anuncio_externo_id} ·
-      estoque enviado: <b>${a.ultimo_estoque_enviado === null ? "ainda nao" : a.ultimo_estoque_enviado}</b>
+      ${a.preco_centavos ? "preco " + yen(a.preco_centavos) + " · " : ""}estoque enviado: <b>${a.ultimo_estoque_enviado === null ? "ainda nao" : a.ultimo_estoque_enviado}</b>
       ${a.pausado ? ' · <span class="pausado">PAUSADO</span>' : ""}</div>`).join("")
       : '<span class="dica">nenhum anuncio vinculado</span>';
 
@@ -120,7 +156,9 @@ function numeros(obj, campos) {
 
 document.getElementById("form-produto").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const d = numeros(dadosForm(ev.target), ["estoque_fisico", "estoque_seguranca", "estoque_minimo_pausa"]);
+  const d = numeros(dadosForm(ev.target), ["estoque_fisico", "estoque_seguranca", "estoque_minimo_pausa", "custo_yen"]);
+  d.custo_centavos = Math.round((d.custo_yen || 0) * 100);
+  delete d.custo_yen;
   try { await api("/produtos", { method: "POST", body: JSON.stringify(d) }); alerta("Produto cadastrado.", "ok"); ev.target.reset(); carregar(); }
   catch (e) { alerta(e.message, "erro"); }
 });
@@ -132,13 +170,25 @@ document.getElementById("form-entrada").addEventListener("submit", async (ev) =>
   catch (e) { alerta(e.message, "erro"); }
 });
 
+function preencherPrecoVenda() {
+  const form = document.getElementById("form-venda");
+  const plat = form.querySelector('[name="plataforma"]').value;
+  const pid = Number(form.querySelector('[name="produto_id"]').value);
+  const an = ANUNCIOS.find(a => a.plataforma === plat && a.produto_id === pid && a.preco_centavos);
+  document.getElementById("venda-preco").value = an ? Math.round(an.preco_centavos / 100) : "";
+}
+document.getElementById("form-venda").querySelector('[name="plataforma"]').addEventListener("change", preencherPrecoVenda);
+document.getElementById("sel-venda-produto").addEventListener("change", preencherPrecoVenda);
+
 document.getElementById("form-venda").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const d = numeros(dadosForm(ev.target), ["produto_id", "quantidade"]);
+  const d = numeros(dadosForm(ev.target), ["produto_id", "quantidade", "preco_yen"]);
+  const item = { produto_id: d.produto_id, quantidade: d.quantidade };
+  if (d.preco_yen) item.preco_unitario_centavos = Math.round(d.preco_yen * 100);
   const corpo = {
     plataforma: d.plataforma,
     pedido_externo_id: "MANUAL-" + Date.now(),
-    itens: [{ produto_id: d.produto_id, quantidade: d.quantidade }],
+    itens: [item],
     status_pagamento: "pago",
   };
   try { await api("/pedidos", { method: "POST", body: JSON.stringify(corpo) }); alerta("Venda registrada e estoque baixado.", "ok"); ev.target.reset(); carregar(); }
@@ -147,8 +197,9 @@ document.getElementById("form-venda").addEventListener("submit", async (ev) => {
 
 document.getElementById("form-anuncio").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  const d = numeros(dadosForm(ev.target), ["produto_id", "preco_centavos"]);
-  if (d.preco_centavos === "") delete d.preco_centavos;
+  const d = numeros(dadosForm(ev.target), ["produto_id", "preco_yen"]);
+  if (d.preco_yen) d.preco_centavos = Math.round(d.preco_yen * 100);
+  delete d.preco_yen;
   const pid = d.produto_id; delete d.produto_id;
   try { await api(`/produtos/${pid}/anuncios`, { method: "POST", body: JSON.stringify(d) }); alerta("Anuncio vinculado.", "ok"); ev.target.reset(); carregar(); }
   catch (e) { alerta(e.message, "erro"); }
@@ -168,6 +219,15 @@ document.getElementById("tb-pedidos").addEventListener("click", async (ev) => {
     try { await api(`/pedidos/${btnCancelar.dataset.cancelar}/cancelar`, { method: "POST" }); alerta("Pedido cancelado e estoque estornado.", "ok"); carregar(); }
     catch (e) { alerta(e.message, "erro"); }
   }
+});
+
+document.getElementById("taxas").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-taxa]");
+  if (!btn) return;
+  const plat = btn.dataset.taxa;
+  const valor = Number(document.getElementById("taxa-" + plat).value);
+  try { await api("/taxas/" + plat, { method: "PUT", body: JSON.stringify({ taxa_percentual: valor }) }); alerta("Taxa da " + plat + " atualizada para " + valor + "%. Vale para as vendas novas.", "ok"); }
+  catch (e) { alerta(e.message, "erro"); }
 });
 
 document.getElementById("btn-atualizar").addEventListener("click", carregar);

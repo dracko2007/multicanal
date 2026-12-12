@@ -31,6 +31,7 @@ def _saldos(row: sqlite3.Row) -> dict:
         "produto_id": row["id"],
         "sku": row["sku"],
         "nome": row["nome"],
+        "custo_centavos": row["custo_centavos"] if "custo_centavos" in row.keys() else 0,
         "estoque_fisico": row["estoque_fisico"],
         "estoque_reservado": row["estoque_reservado"],
         "estoque_seguranca": row["estoque_seguranca"],
@@ -40,11 +41,12 @@ def _saldos(row: sqlite3.Row) -> dict:
 
 
 def criar_produto(conn, sku: str, nome: str, estoque_fisico: int,
-                  estoque_seguranca: int = 0, estoque_minimo_pausa: int = 0) -> dict:
+                  estoque_seguranca: int = 0, estoque_minimo_pausa: int = 0,
+                  custo_centavos: int = 0) -> dict:
     cur = conn.execute(
-        "INSERT INTO produtos (sku, nome, estoque_fisico, estoque_seguranca, estoque_minimo_pausa)"
-        " VALUES (?, ?, ?, ?, ?)",
-        (sku, nome, estoque_fisico, estoque_seguranca, estoque_minimo_pausa),
+        "INSERT INTO produtos (sku, nome, estoque_fisico, estoque_seguranca, estoque_minimo_pausa, custo_centavos)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (sku, nome, estoque_fisico, estoque_seguranca, estoque_minimo_pausa, custo_centavos),
     )
     produto_id = cur.lastrowid
     if estoque_fisico > 0:
@@ -193,9 +195,23 @@ def registrar_pedido(conn, plataforma: str, pedido_externo_id: str,
             row = conn.execute("SELECT * FROM produtos WHERE id = ?", (produto_id,)).fetchone()
             if row is None:
                 raise LookupError(f"produto {produto_id} não existe")
+            # Foto financeira da venda: preco, custo e taxa ficam gravados no
+            # item, para o lucro historico nao mudar se o preco/custo mudar depois.
+            preco = item.get("preco_unitario_centavos")
+            if preco is None:
+                an_preco = conn.execute(
+                    "SELECT preco_centavos FROM anuncios WHERE produto_id = ? AND plataforma = ?",
+                    (produto_id, plataforma),
+                ).fetchone()
+                preco = an_preco["preco_centavos"] if an_preco else None
+            custo = row["custo_centavos"] if "custo_centavos" in row.keys() else 0
+            taxa_pct = obter_taxa(conn, plataforma)
+            taxa = round((preco or 0) * qtd * taxa_pct / 100)
             conn.execute(
-                "INSERT INTO pedido_itens (pedido_id, produto_id, quantidade) VALUES (?, ?, ?)",
-                (pedido_id, produto_id, qtd),
+                "INSERT INTO pedido_itens (pedido_id, produto_id, quantidade,"
+                " preco_unitario_centavos, custo_unitario_centavos, taxa_centavos)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (pedido_id, produto_id, qtd, preco, custo, taxa),
             )
             if status_pagamento == "pago":
                 disponivel = row["estoque_fisico"] - row["estoque_reservado"]
@@ -298,3 +314,89 @@ def confirmar_envio(conn, pedido_id: int, rastreio: str) -> dict:
         if conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
+
+
+# ---------------------------------------------------------------------------
+# Financeiro: taxas por plataforma e relatorio de custo e lucro
+# ---------------------------------------------------------------------------
+
+def obter_taxa(conn, plataforma: str) -> float:
+    row = conn.execute(
+        "SELECT taxa_percentual FROM taxas_plataforma WHERE plataforma = ?", (plataforma,)
+    ).fetchone()
+    return float(row["taxa_percentual"]) if row else 0.0
+
+
+def definir_taxa(conn, plataforma: str, taxa_percentual: float) -> dict:
+    if not 0 <= taxa_percentual <= 100:
+        raise ValueError("taxa tem que estar entre 0 e 100")
+    conn.execute(
+        "INSERT INTO taxas_plataforma (plataforma, taxa_percentual) VALUES (?, ?)"
+        " ON CONFLICT(plataforma) DO UPDATE SET taxa_percentual = excluded.taxa_percentual",
+        (plataforma, taxa_percentual),
+    )
+    return {"plataforma": plataforma, "taxa_percentual": taxa_percentual}
+
+
+def listar_taxas(conn) -> list[dict]:
+    return [dict(r) for r in conn.execute(
+        "SELECT * FROM taxas_plataforma ORDER BY plataforma").fetchall()]
+
+
+def _linha_financeira(qtd: int, preco, custo, taxa) -> dict:
+    receita = (preco or 0) * qtd
+    custo_total = (custo or 0) * qtd
+    lucro = receita - custo_total - (taxa or 0)
+    return {
+        "unidades": qtd,
+        "receita_centavos": receita,
+        "custo_centavos": custo_total,
+        "taxas_centavos": taxa or 0,
+        "lucro_centavos": lucro,
+        "margem_percentual": round(lucro * 100 / receita, 1) if receita else 0.0,
+    }
+
+
+def _somar(destino: dict, linha: dict):
+    for k in ("unidades", "receita_centavos", "custo_centavos", "taxas_centavos", "lucro_centavos"):
+        destino[k] = destino.get(k, 0) + linha[k]
+
+
+def _fechar(bloco: dict) -> dict:
+    bloco["margem_percentual"] = (
+        round(bloco["lucro_centavos"] * 100 / bloco["receita_centavos"], 1)
+        if bloco.get("receita_centavos") else 0.0
+    )
+    return bloco
+
+
+def relatorio_financeiro(conn) -> dict:
+    """Custo e lucro das vendas pagas (canceladas nao contam).
+    Quebra por plataforma e por produto. Valores em centavos."""
+    rows = conn.execute(
+        "SELECT pe.plataforma, pr.sku, pr.nome, i.quantidade,"
+        " i.preco_unitario_centavos, i.custo_unitario_centavos, i.taxa_centavos"
+        " FROM pedido_itens i"
+        " JOIN pedidos pe ON pe.id = i.pedido_id"
+        " JOIN produtos pr ON pr.id = i.produto_id"
+        " WHERE pe.status_pagamento = 'pago'"
+    ).fetchall()
+    total: dict = {}
+    por_plataforma: dict[str, dict] = {}
+    por_produto: dict[str, dict] = {}
+    for r in rows:
+        linha = _linha_financeira(r["quantidade"], r["preco_unitario_centavos"],
+                                  r["custo_unitario_centavos"], r["taxa_centavos"])
+        _somar(total, linha)
+        plat = por_plataforma.setdefault(r["plataforma"], {"plataforma": r["plataforma"]})
+        _somar(plat, linha)
+        prod = por_produto.setdefault(r["sku"], {"sku": r["sku"], "nome": r["nome"]})
+        _somar(prod, linha)
+    return {
+        "total": _fechar(total),
+        "por_plataforma": [_fechar(v) for v in sorted(
+            por_plataforma.values(), key=lambda x: -x["receita_centavos"])],
+        "por_produto": [_fechar(v) for v in sorted(
+            por_produto.values(), key=lambda x: -x["receita_centavos"])],
+        "taxas": listar_taxas(conn),
+    }

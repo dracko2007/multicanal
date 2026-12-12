@@ -74,7 +74,31 @@ CREATE TABLE IF NOT EXISTS sincronizacoes (
     erro TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS taxas_plataforma (
+    plataforma TEXT PRIMARY KEY,
+    taxa_percentual REAL NOT NULL DEFAULT 0  -- taxa que a plataforma fica, em %
+);
 """
+
+# Colunas acrescentadas depois do primeiro esquema: (tabela, coluna, definicao)
+MIGRACOES = [
+    ("produtos", "custo_centavos", "INTEGER NOT NULL DEFAULT 0"),
+    ("pedido_itens", "preco_unitario_centavos", "INTEGER"),
+    ("pedido_itens", "custo_unitario_centavos", "INTEGER"),
+    ("pedido_itens", "taxa_centavos", "INTEGER NOT NULL DEFAULT 0"),
+]
+
+# Taxas de partida, SO um ponto inicial editavel no painel: a taxa real
+# depende da conta, do plano e da categoria em cada plataforma.
+TAXAS_PADRAO = {
+    "mercari": 10.0,
+    "amazon": 15.0,
+    "ebay": 13.0,
+    "rakuten": 8.0,
+    "yahoo": 8.0,
+    "qoo10": 10.0,
+}
 
 
 def caminho_banco() -> str:
@@ -99,4 +123,13 @@ def conectar(db_path: str | None = None) -> sqlite3.Connection:
 def iniciar(db_path: str | None = None) -> sqlite3.Connection:
     conn = conectar(db_path)
     conn.executescript(SCHEMA)
+    for tabela, coluna, definicao in MIGRACOES:
+        colunas = [r["name"] for r in conn.execute(f"PRAGMA table_info({tabela})").fetchall()]
+        if coluna not in colunas:
+            conn.execute(f"ALTER TABLE {tabela} ADD COLUMN {coluna} {definicao}")
+    for plataforma, taxa in TAXAS_PADRAO.items():
+        conn.execute(
+            "INSERT OR IGNORE INTO taxas_plataforma (plataforma, taxa_percentual) VALUES (?, ?)",
+            (plataforma, taxa),
+        )
     return conn
